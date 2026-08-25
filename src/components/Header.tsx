@@ -73,10 +73,10 @@ export default function Header() {
               </div>
               <div>
                 <span className="font-bold text-lg text-slate-900 tracking-tight block leading-tight">
-                  부서 포틀릿 포털
+                  main
                 </span>
                 <span className="text-[10px] text-sky-600 font-medium tracking-wider uppercase block">
-                  Department Portlet Portal
+                  MAIN PORTAL
                 </span>
               </div>
             </Link>
