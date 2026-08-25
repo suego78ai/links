@@ -156,7 +156,7 @@ export default function HomePage() {
         <div className="relative z-10 max-w-3xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>부서 맞춤형 포틀릿 포털 v1.0</span>
+            <span>main - 부서 맞춤형 포틀릿 포털 v1.0</span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">

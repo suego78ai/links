@@ -4,7 +4,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import Header from '@/components/Header';
 
 export const metadata: Metadata = {
-  title: '부서 맞춤형 포틀릿 북마크 & 시스템 포털',
+  title: 'main',
   description: '부서 업무 사이트 통합 포틀릿 포털 및 개인 맞춤형 대시보드',
 };
 

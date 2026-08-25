@@ -91,7 +91,7 @@ export default function Header() {
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
-                공용 포틀릿 메인
+                main
               </Link>
 
               <Link
