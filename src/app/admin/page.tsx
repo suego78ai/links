@@ -52,6 +52,20 @@ export default function AdminPage() {
 
   useEffect(() => {
     loadAdminData();
+
+    // Sync fresh data from DB3 server
+    StorageEngine.syncFromDb3().then(() => {
+      loadAdminData();
+    });
+
+    const handleDataSynced = () => {
+      loadAdminData();
+    };
+
+    window.addEventListener('portal_data_synced', handleDataSynced);
+    return () => {
+      window.removeEventListener('portal_data_synced', handleDataSynced);
+    };
   }, []);
 
   const loadAdminData = () => {
@@ -238,20 +252,20 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       
-      {/* Header */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-indigo-100 rounded-2xl text-indigo-700">
-            <ShieldAlert className="w-6 h-6" />
+      {/* Header (50% larger) */}
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3.5 bg-indigo-100 rounded-2xl text-indigo-700 shadow-xs">
+            <ShieldAlert className="w-7 h-7" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">부서 관리자 대시보드</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900">부서 관리자 대시보드</h1>
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
                 ADMIN CENTER
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
               이중 회원 승인/사전등록 관리, 계정 상태 통제 및 업무 시스템 트리 메뉴를 총괄 관리합니다.
             </p>
           </div>
@@ -259,27 +273,27 @@ export default function AdminPage() {
 
         <button
           onClick={() => setIsInviteModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 shadow-sm transition-all"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md transition-all"
         >
-          <UserPlus className="w-4 h-4" />
+          <UserPlus className="w-5 h-5" />
           <span>사전 ID 등록 (INVITED)</span>
         </button>
       </div>
 
-      {/* Admin Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      {/* Admin Tabs (50% larger) */}
+      <div className="flex items-center gap-2.5 border-b border-slate-200 pb-3 overflow-x-auto scrollbar-none">
         <button
           onClick={() => setActiveTab('USERS')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
+          className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
             activeTab === 'USERS'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-400/40'
+              : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
           }`}
         >
-          <Users className="w-4 h-4" />
+          <Users className="w-5 h-5" />
           <span>회원 관리 &amp; 가입 승인</span>
           {pendingCount > 0 && (
-            <span className="bg-rose-500 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full animate-bounce">
+            <span className="bg-rose-500 text-white text-xs font-black px-2 py-0.5 rounded-full animate-bounce">
               {pendingCount}
             </span>
           )}
@@ -287,25 +301,25 @@ export default function AdminPage() {
 
         <button
           onClick={() => setActiveTab('CATEGORIES')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
+          className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
             activeTab === 'CATEGORIES'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-400/40'
+              : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
           }`}
         >
-          <FolderCog className="w-4 h-4" />
+          <FolderCog className="w-5 h-5" />
           <span>공용 포틀릿 카테고리 명칭 관리</span>
         </button>
 
         <button
           onClick={() => setActiveTab('TREE')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
+          className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
             activeTab === 'TREE'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-400/40'
+              : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
           }`}
         >
-          <Layers className="w-4 h-4" />
+          <Layers className="w-5 h-5" />
           <span>업무 시스템 트리 메뉴 관리</span>
         </button>
       </div>

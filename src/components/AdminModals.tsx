@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Category, PublicLink, SystemTreeNode, User, UserRole } from '@/lib/types';
 import { StorageEngine } from '@/lib/storage';
-import { X, UserPlus, FolderPlus, Link2, Layers, ShieldAlert } from 'lucide-react';
+import { X, UserPlus, FolderPlus, Link2, Layers, Key, Lock, Eye, EyeOff, Trash2 } from 'lucide-react';
 
 interface InviteUserModalProps {
   isOpen: boolean;
@@ -40,14 +40,7 @@ export function InviteUserModal({ isOpen, onClose, onSuccess }: InviteUserModalP
       approved_at: null,
     };
 
-    users.push(newUser);
-    StorageEngine.saveUsers(users);
-
-    alert(`[${loginId}] 계정이 [${role === 'ADMIN' ? '관리자(ADMIN)' : '일반(USER)'}] 권한으로 사전 등록(INVITED) 되었습니다. 사용자에게 '/set-password' 메뉴에서 최초 비밀번호를 설정하도록 안내해 주세요.`);
-    setLoginId('');
-    setName('');
-    setEmail('');
-    setRole('USER');
+    StorageEngine.saveUsers([...users, newUser]);
     onSuccess();
     onClose();
   };
@@ -57,29 +50,25 @@ export function InviteUserModal({ isOpen, onClose, onSuccess }: InviteUserModalP
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-amber-100 rounded-xl text-amber-700">
+            <div className="p-2 bg-sky-100 rounded-xl text-sky-700">
               <UserPlus className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-slate-900 text-lg">사전 ID 등록 (INVITED)</h3>
+            <h3 className="font-bold text-slate-900 text-lg">사용자 사전 등록</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-          관리자가 사전에 교직원 ID 및 이메일을 생성합니다. 등록된 사용자는 로그인 화면 또는 최초 비밀번호 설정 메뉴에서 본인 인증 후 비밀번호를 직접 등록할 수 있습니다.
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">사용자 로그인 ID</label>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">로그인 아이디 (ID)</label>
             <input
               type="text"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
-              placeholder="예: invited_user"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+              placeholder="예: gildong_hong"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               required
             />
           </div>
@@ -91,7 +80,7 @@ export function InviteUserModal({ isOpen, onClose, onSuccess }: InviteUserModalP
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="예: 홍길동"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               required
             />
           </div>
@@ -102,191 +91,29 @@ export function InviteUserModal({ isOpen, onClose, onSuccess }: InviteUserModalP
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="invited@dept.ac.kr"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+              placeholder="hong@dept.ac.kr"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               required
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">부여할 계정 권한</label>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">시스템 권한</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as UserRole)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white font-medium text-slate-800"
-            >
-              <option value="USER">👤 일반 사용자 권한 (USER)</option>
-              <option value="ADMIN">🛡️ 최고 관리자 권한 (ADMIN)</option>
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
-            >
-              취소
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs"
-            >
-              사전 등록 등록하기
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-interface PublicLinkModalProps {
-  isOpen: boolean;
-  categories: Category[];
-  initialData?: PublicLink | null;
-  onClose: () => void;
-  onSuccess: () => void;
-}
-
-export function PublicLinkModal({ isOpen, categories, initialData, onClose, onSuccess }: PublicLinkModalProps) {
-  const [title, setTitle] = useState(initialData?.title || '');
-  const [url, setUrl] = useState(initialData?.url || '');
-  const [categoryId, setCategoryId] = useState(initialData?.category_id || (categories[0]?.category_id || ''));
-  const [description, setDescription] = useState(initialData?.description || '');
-  const [ownerTag, setOwnerTag] = useState(initialData?.owner_tag || '');
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setTitle(initialData?.title || '');
-      setUrl(initialData?.url || '');
-      setCategoryId(initialData?.category_id || (categories[0]?.category_id || ''));
-      setDescription(initialData?.description || '');
-      setOwnerTag(initialData?.owner_tag || '');
-    }
-  }, [isOpen, initialData, categories]);
-
-  if (!isOpen) return null;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const links = StorageEngine.getPublicLinks();
-
-    let formattedUrl = url.trim();
-    if (!formattedUrl.startsWith('http://') && !formattedUrl.startsWith('https://')) {
-      formattedUrl = `https://${formattedUrl}`;
-    }
-
-    if (initialData) {
-      const index = links.findIndex((l) => l.link_id === initialData.link_id);
-      if (index >= 0) {
-        links[index] = {
-          ...links[index],
-          title: title.trim(),
-          url: formattedUrl,
-          category_id: categoryId,
-          description: description.trim(),
-          owner_tag: ownerTag.trim(),
-        };
-      }
-    } else {
-      const newLink: PublicLink = {
-        link_id: `link-${Date.now()}`,
-        category_id: categoryId,
-        title: title.trim(),
-        url: formattedUrl,
-        description: description.trim(),
-        owner_tag: ownerTag.trim() || '공통',
-        order_index: links.length + 1,
-      };
-      links.push(newLink);
-    }
-
-    StorageEngine.savePublicLinks(links);
-    onSuccess();
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-sky-100 rounded-xl text-sky-700">
-              <Link2 className="w-5 h-5" />
-            </div>
-            <h3 className="font-bold text-slate-900 text-lg">
-              {initialData ? '포틀릿 링크 수정' : '신규 포틀릿 링크 추가'}
-            </h3>
-          </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">카테고리 선택</label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
             >
-              {categories.map((c) => (
-                <option key={c.category_id} value={c.category_id}>
-                  {c.name}
-                </option>
-              ))}
+              <option value="USER">일반 사용자 (USER)</option>
+              <option value="ADMIN">관리자 (ADMIN)</option>
             </select>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">사이트명</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="예: 진학사 어플라이"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-              required
-            />
+          <div className="pt-2 text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+            💡 사전 등록된 계정은 비밀번호가 설정되지 않은 <strong>INVITED</strong> 상태로 등록되며, 사용자가 로그인 페이지의 <strong>[사전 등록 계정 최초 비밀번호 설정]</strong>을 통해 즉시 비밀번호를 생성하고 가입할 수 있습니다.
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">URL 주소</label>
-            <input
-              type="text"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://www.jinhakapply.com"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">한 줄 설명</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="원서 접수 및 입시 지원 모니터링"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-              rows={2}
-            ></textarea>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">담당자 / 관리 부서 태그</label>
-            <input
-              type="text"
-              value={ownerTag}
-              onChange={(e) => setOwnerTag(e.target.value)}
-              placeholder="예: 입학처, 교무팀, 정보전산원"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3">
+          <div className="flex items-center justify-end gap-2 pt-3">
             <button
               type="button"
               onClick={onClose}
@@ -298,7 +125,7 @@ export function PublicLinkModal({ isOpen, categories, initialData, onClose, onSu
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-xs"
             >
-              {initialData ? '수정 완료' : '포틀릿 등록하기'}
+              사전 등록 완료
             </button>
           </div>
         </form>
@@ -306,6 +133,8 @@ export function PublicLinkModal({ isOpen, categories, initialData, onClose, onSu
     </div>
   );
 }
+
+// ------------------------------------------------------------------------------------------------
 
 interface CategoryModalProps {
   isOpen: boolean;
@@ -315,14 +144,20 @@ interface CategoryModalProps {
   onDelete?: (categoryId: string) => void;
 }
 
-export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelete }: CategoryModalProps) {
+export function CategoryModal({
+  isOpen,
+  initialData,
+  onClose,
+  onSuccess,
+  onDelete,
+}: CategoryModalProps) {
   const [name, setName] = useState(initialData?.name || '');
-  const [iconName, setIconName] = useState(initialData?.icon_name || 'Globe');
+  const [iconName, setIconName] = useState(initialData?.icon_name || 'Folder');
 
   React.useEffect(() => {
     if (isOpen) {
       setName(initialData?.name || '');
-      setIconName(initialData?.icon_name || 'Globe');
+      setIconName(initialData?.icon_name || 'Folder');
     }
   }, [isOpen, initialData]);
 
@@ -335,31 +170,29 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
     const categories = StorageEngine.getCategories();
 
     if (initialData) {
-      const idx = categories.findIndex((c) => c.category_id === initialData.category_id);
-      if (idx >= 0) {
-        categories[idx] = {
-          ...categories[idx],
-          name: name.trim(),
-          icon_name: iconName,
-        };
-      }
+      const updated = categories.map((cat) =>
+        cat.category_id === initialData.category_id
+          ? { ...cat, name: name.trim(), icon_name: iconName }
+          : cat
+      );
+      StorageEngine.saveCategories(updated);
     } else {
-      categories.push({
+      const newCat: Category = {
         category_id: `cat-${Date.now()}`,
         name: name.trim(),
         icon_name: iconName,
         order_index: categories.length + 1,
-      });
+      };
+      StorageEngine.saveCategories([...categories, newCat]);
     }
 
-    StorageEngine.saveCategories(categories);
     onSuccess();
     onClose();
   };
 
   const handleDelete = () => {
     if (!initialData || !onDelete) return;
-    if (confirm(`[${initialData.name}] 카테고리를 삭제하시겠습니까? 소속된 포틀릿 링크도 함께 삭제될 수 있습니다.`)) {
+    if (confirm(`[${initialData.name}] 카테고리를 삭제하시겠습니까? 관련 링크가 함께 삭제될 수 있습니다.`)) {
       onDelete(initialData.category_id);
       onClose();
     }
@@ -370,11 +203,11 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-indigo-100 rounded-xl text-indigo-700">
+            <div className="p-2 bg-sky-100 rounded-xl text-sky-700">
               <FolderPlus className="w-5 h-5" />
             </div>
             <h3 className="font-bold text-slate-900 text-lg">
-              {initialData ? '카테고리 명칭 및 아이콘 수정' : '신규 카테고리 추가'}
+              {initialData ? '카테고리 수정' : '새 카테고리 추가'}
             </h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
@@ -384,28 +217,30 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">카테고리 명칭 (이름)</label>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">카테고리명</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="예: 대외기관, 학사시스템, 행정포털, 부서업무지원"
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              placeholder="예: 학사/행정, 대외기관"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               required
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 block mb-1">카테고리 아이콘</label>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">아이콘 선택</label>
             <select
               value={iconName}
               onChange={(e) => setIconName(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
             >
-              <option value="Globe">🌐 Globe (대외기관)</option>
-              <option value="GraduationCap">🎓 GraduationCap (학사/교육)</option>
-              <option value="Briefcase">💼 Briefcase (행정/업무)</option>
-              <option value="Layers">🥞 Layers (공통/지원)</option>
+              <option value="Folder">기본 폴더 (Folder)</option>
+              <option value="GraduationCap">학사/교육 (GraduationCap)</option>
+              <option value="Building">행정/기관 (Building)</option>
+              <option value="Globe">대외/인터넷 (Globe)</option>
+              <option value="Database">데이터/시스템 (Database)</option>
+              <option value="Link2">링크 (Link2)</option>
             </select>
           </div>
 
@@ -416,7 +251,7 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
                 onClick={handleDelete}
                 className="px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
               >
-                카테고리 삭제
+                삭제
               </button>
             ) : <div></div>}
 
@@ -430,9 +265,9 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs"
+                className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-xs"
               >
-                {initialData ? '명칭 수정 완료' : '카테고리 추가'}
+                {initialData ? '수정 완료' : '추가 등록'}
               </button>
             </div>
           </div>
@@ -441,6 +276,208 @@ export function CategoryModal({ isOpen, initialData, onClose, onSuccess, onDelet
     </div>
   );
 }
+
+// ------------------------------------------------------------------------------------------------
+
+interface PublicLinkModalProps {
+  isOpen: boolean;
+  initialData?: PublicLink | null;
+  categories: Category[];
+  onClose: () => void;
+  onSuccess: () => void;
+  onDelete?: (linkId: string) => void;
+}
+
+export function PublicLinkModal({
+  isOpen,
+  initialData,
+  categories,
+  onClose,
+  onSuccess,
+  onDelete,
+}: PublicLinkModalProps) {
+  const [categoryId, setCategoryId] = useState(initialData?.category_id || (categories[0]?.category_id ?? ''));
+  const [title, setTitle] = useState(initialData?.title || '');
+  const [url, setUrl] = useState(initialData?.url || '');
+  const [description, setDescription] = useState(initialData?.description || '');
+  const [ownerTag, setOwnerTag] = useState(initialData?.owner_tag || '공통');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setCategoryId(initialData?.category_id || (categories[0]?.category_id ?? ''));
+      setTitle(initialData?.title || '');
+      setUrl(initialData?.url || '');
+      setDescription(initialData?.description || '');
+      setOwnerTag(initialData?.owner_tag || '공통');
+    }
+  }, [isOpen, initialData, categories]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !url.trim() || !categoryId) return;
+
+    let formattedUrl = url.trim();
+    if (!formattedUrl.startsWith('http://') && !formattedUrl.startsWith('https://')) {
+      formattedUrl = `https://${formattedUrl}`;
+    }
+
+    const links = StorageEngine.getPublicLinks();
+
+    if (initialData) {
+      const updated = links.map((l) =>
+        l.link_id === initialData.link_id
+          ? {
+              ...l,
+              category_id: categoryId,
+              title: title.trim(),
+              url: formattedUrl,
+              description: description.trim(),
+              owner_tag: ownerTag.trim(),
+            }
+          : l
+      );
+      StorageEngine.savePublicLinks(updated);
+    } else {
+      const newLink: PublicLink = {
+        link_id: `link-${Date.now()}`,
+        category_id: categoryId,
+        title: title.trim(),
+        url: formattedUrl,
+        description: description.trim(),
+        owner_tag: ownerTag.trim() || '공통',
+        order_index: links.length + 1,
+      };
+      StorageEngine.savePublicLinks([...links, newLink]);
+    }
+
+    onSuccess();
+    onClose();
+  };
+
+  const handleDelete = () => {
+    if (!initialData || !onDelete) return;
+    if (confirm(`[${initialData.title}] 링크를 삭제하시겠습니까?`)) {
+      onDelete(initialData.link_id);
+      onClose();
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-sky-100 rounded-xl text-sky-700">
+              <Link2 className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-slate-900 text-lg">
+              {initialData ? '공용 링크 수정' : '새 공용 링크 추가'}
+            </h3>
+          </div>
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">분류 카테고리</label>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-white"
+              required
+            >
+              {categories.map((c) => (
+                <option key={c.category_id} value={c.category_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">링크 제목 (서비스명)</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="예: 교육부 대국민 포털"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">접속 주소 (URL)</label>
+            <input
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://www.moe.go.kr"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">설명 (간략한 업무 용도)</label>
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="예: 정부 공문 및 지침 열람"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700 block mb-1">담당 부서/태그</label>
+            <input
+              type="text"
+              value={ownerTag}
+              onChange={(e) => setOwnerTag(e.target.value)}
+              placeholder="예: 기획처, 학사과, 공통"
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+            />
+          </div>
+
+          <div className="flex items-center justify-between pt-3">
+            {initialData && onDelete ? (
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+              >
+                삭제
+              </button>
+            ) : <div></div>}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-xs"
+              >
+                {initialData ? '수정 완료' : '추가 등록'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
 
 interface SystemTreeNodeModalProps {
   isOpen: boolean;
@@ -465,12 +502,20 @@ export function SystemTreeNodeModal({
 }: SystemTreeNodeModalProps) {
   const [title, setTitle] = useState(initialData?.title || '');
   const [url, setUrl] = useState(initialData?.url || '');
+  const [authId, setAuthId] = useState(initialData?.auth_id || '');
+  const [authPassword, setAuthPassword] = useState(initialData?.auth_password || '');
+  const [showAuthSection, setShowAuthSection] = useState(Boolean(initialData?.auth_id || initialData?.auth_password));
+  const [showPasswordText, setShowPasswordText] = useState(false);
 
   // Reset values when modal opens
   React.useEffect(() => {
     if (isOpen) {
       setTitle(initialData?.title || '');
       setUrl(initialData?.url || '');
+      setAuthId(initialData?.auth_id || '');
+      setAuthPassword(initialData?.auth_password || '');
+      setShowAuthSection(Boolean(initialData?.auth_id || initialData?.auth_password));
+      setShowPasswordText(false);
     }
   }, [isOpen, initialData]);
 
@@ -483,6 +528,9 @@ export function SystemTreeNodeModal({
     if (!title.trim()) return;
 
     const tree = StorageEngine.getSystemTree(userId);
+
+    const savedAuthId = !isFolder && authId.trim() ? authId.trim() : null;
+    const savedAuthPassword = !isFolder && authPassword.trim() ? authPassword.trim() : null;
 
     if (mode === 'ADD_FOLDER') {
       const newFolder: SystemTreeNode = {
@@ -509,6 +557,8 @@ export function SystemTreeNodeModal({
         title: title.trim(),
         url: formattedUrl,
         order_index: Date.now(),
+        auth_id: savedAuthId,
+        auth_password: savedAuthPassword,
       };
 
       const addChildRecursive = (list: SystemTreeNode[]): boolean => {
@@ -540,6 +590,8 @@ export function SystemTreeNodeModal({
               ...list[i],
               title: title.trim(),
               url: formattedUrl,
+              auth_id: isFolder ? null : savedAuthId,
+              auth_password: isFolder ? null : savedAuthPassword,
             };
             return true;
           }
@@ -571,7 +623,7 @@ export function SystemTreeNodeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <div className="p-2 bg-sky-100 rounded-xl text-sky-700">
@@ -584,7 +636,11 @@ export function SystemTreeNodeModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3.5">
+          {/* Hidden inputs to prevent automatic browser credential autofill */}
+          <input type="text" style={{ display: 'none' }} tabIndex={-1} autoComplete="off" />
+          <input type="password" style={{ display: 'none' }} tabIndex={-1} autoComplete="new-password" />
+
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">
               {isFolder ? '카테고리/폴더 명칭' : '시스템 명칭 (이름)'}
@@ -610,6 +666,112 @@ export function SystemTreeNodeModal({
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                 required
               />
+            </div>
+          )}
+
+          {/* Login Credentials Section (ID & PW) */}
+          {!isFolder && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAuthSection(!showAuthSection)}
+                className={`w-full py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between border cursor-pointer ${
+                  showAuthSection
+                    ? 'bg-amber-50/90 border-amber-300 text-amber-900 shadow-xs'
+                    : authId || authPassword
+                    ? 'bg-amber-50/60 border-amber-200 text-amber-800'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Key className="w-4 h-4 text-amber-600" />
+                  <span>로그인정보 (ID / 비밀번호)</span>
+                  {(authId || authPassword) ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-200 text-amber-900 font-extrabold">
+                      설정됨
+                    </span>
+                  ) : (
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-600 font-semibold">
+                      미설정 (초기상태)
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs font-semibold text-slate-500">
+                  {showAuthSection ? '닫기 ▲' : '설정하기 ▼'}
+                </span>
+              </button>
+
+              {showAuthSection && (
+                <div className="mt-2.5 p-3.5 bg-amber-50/40 rounded-xl border border-amber-200 space-y-3 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>업무 시스템 로그인 계정 관리</span>
+                    </span>
+                    {(authId || authPassword) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthId('');
+                          setAuthPassword('');
+                        }}
+                        className="text-[11px] font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 hover:underline cursor-pointer"
+                        title="입력된 ID와 비밀번호를 모두 지우고 초기화합니다"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>초기화 (ID/PW 비우기)</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 font-medium">초기 상태 (비어 있음)</span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                        로그인 ID (계정)
+                      </label>
+                      <input
+                        type="text"
+                        name="auth_system_account_id_input"
+                        autoComplete="off"
+                        value={authId}
+                        onChange={(e) => setAuthId(e.target.value)}
+                        placeholder="예: admin01, user_id (미설정 시 비워두세요)"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                        로그인 비밀번호 (PW)
+                      </label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showPasswordText ? 'text' : 'password'}
+                          name="auth_system_account_password_input"
+                          autoComplete="new-password"
+                          value={authPassword}
+                          onChange={(e) => setAuthPassword(e.target.value)}
+                          placeholder="로그인 비밀번호 입력 (미설정 시 비워두세요)"
+                          className="w-full pl-3 pr-8 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPasswordText(!showPasswordText)}
+                          className="absolute right-2 text-slate-400 hover:text-slate-600 p-0.5"
+                          title={showPasswordText ? '비밀번호 숨기기' : '비밀번호 보기'}
+                        >
+                          {showPasswordText ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-tight">
+                    * 저장된 ID/비밀번호는 My Workspace의 시스템 링크 옆 [🔑 로그인정보] 버튼을 통해 언제든지 확인 및 복사할 수 있습니다.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

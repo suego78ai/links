@@ -28,11 +28,32 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     if (!currentUser) return;
-    const freshTree = StorageEngine.getSystemTree(currentUser.user_id);
-    setTreeNodes(freshTree);
-    if (!selectedCategoryNode && freshTree.length > 0) {
-      setSelectedCategoryNode(freshTree[0]);
-    }
+    const loadWorkspace = () => {
+      const freshTree = StorageEngine.getSystemTree(currentUser.user_id);
+      setTreeNodes(freshTree);
+      if (freshTree.length === 0) {
+        setSelectedCategoryNode(null);
+        setActiveTab((prev) => (prev === 'CATEGORY_INSPECTOR' ? 'PINNED' : prev));
+      } else if (!selectedCategoryNode) {
+        setSelectedCategoryNode(freshTree[0]);
+      }
+    };
+
+    loadWorkspace();
+
+    // Sync fresh data from DB3 server
+    StorageEngine.syncFromDb3().then(() => {
+      loadWorkspace();
+    });
+
+    const handleDataSynced = () => {
+      loadWorkspace();
+    };
+
+    window.addEventListener('portal_data_synced', handleDataSynced);
+    return () => {
+      window.removeEventListener('portal_data_synced', handleDataSynced);
+    };
   }, [currentUser, refreshKey]);
 
   const handleRefresh = () => {
@@ -49,6 +70,8 @@ export default function WorkspacePage() {
   const unpinnedCount = bookmarks.filter((b) => !b.is_pinned).length;
   const todos = currentUser ? StorageEngine.getUserTodos(currentUser.user_id) : [];
   const todoCount = todos.filter((t) => !t.completed).length;
+  const notes = currentUser ? StorageEngine.getUserNotes(currentUser.user_id) : [];
+  const noteCount = notes.length;
 
   if (!currentUser || currentUser.status !== 'ACTIVE') {
     return (
@@ -102,106 +125,109 @@ export default function WorkspacePage() {
   return (
     <div className="space-y-6">
       
-      {/* Header Banner with Integrated Navigation Tabs Frame */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+      {/* Header Banner with Integrated Navigation Tabs Frame (50% larger menus) */}
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-sky-100 rounded-2xl text-sky-700">
-              <LayoutDashboard className="w-6 h-6" />
+          <div className="flex items-center gap-3.5">
+            <div className="p-3.5 bg-sky-100 rounded-2xl text-sky-700 shadow-xs">
+              <LayoutDashboard className="w-7 h-7" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-bold text-slate-900">My Workspace (개인 업무 포털)</h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900">My Workspace (개인 업무 포털)</h1>
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200">
                   ID: {currentUser.login_id}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                   ACTIVE
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                반갑습니다, <strong className="text-slate-800">{currentUser.name}</strong> 님! [ID: {currentUser.login_id}] 전용 독립 업무 공간입니다.
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                반갑습니다, <strong className="text-slate-900">{currentUser.name}</strong> 님! [ID: {currentUser.login_id}] 전용 독립 업무 공간입니다.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200">
             <Sparkles className="w-4 h-4 text-sky-600" />
             <span>가입 ID별 독립 데이터 분리 관리 중</span>
           </div>
         </div>
 
-        {/* Integrated Tabs Bar inside Header Frame */}
-        <div className="pt-3 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+        {/* Integrated Tabs Bar inside Header Frame (50% larger tabs) */}
+        <div className="pt-4 border-t border-slate-100 flex items-center gap-2 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('PINNED')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'PINNED'
-                ? 'bg-amber-500 text-white shadow-sm ring-2 ring-amber-400/30'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-400/40'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/90'
             }`}
           >
-            <Pin className="w-3.5 h-3.5 fill-current" />
+            <Pin className="w-4.5 h-4.5 fill-current" />
             <span>상단 핀 고정</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-current font-bold">
+            <span className="px-2 py-0.5 rounded-full text-xs bg-white/25 text-current font-black">
               {pinnedCount}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('BOOKMARKS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'BOOKMARKS'
-                ? 'bg-sky-600 text-white shadow-sm ring-2 ring-sky-400/30'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                ? 'bg-sky-600 text-white shadow-md ring-2 ring-sky-400/40'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/90'
             }`}
           >
-            <Bookmark className="w-3.5 h-3.5 fill-current" />
+            <Bookmark className="w-4.5 h-4.5 fill-current" />
             <span>My 즐겨찾기</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-current font-bold">
+            <span className="px-2 py-0.5 rounded-full text-xs bg-white/25 text-current font-black">
               {unpinnedCount}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('TODOS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'TODOS'
-                ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-400/30'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-400/40'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/90'
             }`}
           >
-            <CheckSquare className="w-3.5 h-3.5" />
+            <CheckSquare className="w-4.5 h-4.5" />
             <span>To-Do 체크리스트</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-current font-bold">
+            <span className="px-2 py-0.5 rounded-full text-xs bg-white/25 text-current font-black">
               {todoCount}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('NOTES')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'NOTES'
-                ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-400/40'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/90'
             }`}
           >
-            <StickyNote className="w-3.5 h-3.5" />
+            <StickyNote className="w-4.5 h-4.5" />
             <span>업무 메모</span>
+            <span className="px-2 py-0.5 rounded-full text-xs bg-white/25 text-current font-black">
+              {noteCount}
+            </span>
           </button>
 
           {selectedCategoryNode && (
             <button
               onClick={() => setActiveTab('CATEGORY_INSPECTOR')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap animate-in fade-in duration-150 ${
+              className={`px-5 py-3 rounded-2xl text-sm sm:text-base font-extrabold transition-all flex items-center gap-2 whitespace-nowrap shadow-xs animate-in fade-in duration-150 ${
                 activeTab === 'CATEGORY_INSPECTOR'
-                  ? 'bg-purple-600 text-white shadow-sm ring-2 ring-purple-400/30'
-                  : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
+                  ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-400/40'
+                  : 'bg-purple-50 text-purple-800 hover:bg-purple-100 border border-purple-200'
               }`}
             >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span className="max-w-[120px] truncate">{selectedCategoryNode.title}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 text-current font-bold">
+              <FolderOpen className="w-4.5 h-4.5" />
+              <span className="max-w-[140px] truncate">{selectedCategoryNode.title}</span>
+              <span className="px-2 py-0.5 rounded-full text-xs bg-white/25 text-current font-black">
                 2뎁스
               </span>
             </button>

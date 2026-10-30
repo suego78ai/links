@@ -39,10 +39,44 @@
 npm install
 ```
 
-### 2. 개발 서버 실행
+### 2. 개발 및 로컬 서버 실행
 - **원클릭 자동 실행**: `start_server.bat` 파일을 더블 클릭합니다. (서버가 백그라운드에서 포트 2114로 실행되고 브라우저가 열린 후 콘솔 창이 자동으로 닫힙니다.)
+  - 로컬 접속: `http://localhost:2114`
+  - 도메인 접속: `https://links.mojuk.kr` (리버스 프록시 연동 시)
 - **원클릭 서버 종료**: `stop_server.bat` 파일을 더블 클릭합니다.
+- **디버그 모드 실행**: `start_server_debug.bat` 파일을 더블 클릭하여 콘솔 로그를 실시간으로 확인합니다.
 - **수동 실행**: `npm run dev` 실행 후 브라우저에서 `http://localhost:2114`에 접속합니다.
+
+### 3. SICho 서버 환경 실행 (`D:\SICho\links` / IP: `211.105.65.17`)
+- **서버 원클릭 자동 실행**: `start_server_sicho.bat`
+  - 서버 접속: `http://211.105.65.17:2114`
+  - 로컬 접속: `http://localhost:2114`
+- **서버 원클릭 종료**: `stop_server_sicho.bat`
+- **서버 디버그 모드 실행**: `start_server_sicho_debug.bat`
+
+### 4. 도메인 환경 실행 (`links.mojuk.kr`)
+- **도메인 원클릭 자동 실행**: `start_server_mojuk.bat`
+  - 대표 도메인 접속: `https://links.mojuk.kr`
+  - 도메인 직접 접속: `http://links.mojuk.kr:2114`
+- **도메인 원클릭 서버 종료**: `stop_server_mojuk.bat`
+- **도메인 디버그 모드 실행**: `start_server_mojuk_debug.bat`
+
+---
+
+## 🚀 211.105.65.17 서버 원클릭 배포 가이드
+
+### [방법 1] 로컬 PC에서 원격 서버로 바로 배포하기
+1. 로컬에서 `deploy_to_server.bat` 실행
+2. 메뉴 선택:
+   - `[1]` **네트워크 공유(SMB) 직접 동기화**: `\\211.105.65.17\d$\SICho\links`로 불필요한 캐시 제외 후 초고속 복사
+   - `[2]` **배포용 ZIP 패키지 생성**: `deploy_links_211.zip` 자동 생성 (수동 복사용)
+   - `[3]` **SCP(SSH) 전송**: SSH를 통한 원격 전송
+
+### [방법 2] 211.105.65.17 서버(`D:\SICho\links`)에서 최초 설정/실행
+1. **서버 환경 자동 세팅**: `setup_server.bat` 실행 (`npm install` 및 포트 2114 방화벽 자동 개방)
+2. **방화벽 개방 (수동 필요 시)**: `allow_firewall_port_2114.bat` (우클릭 -> 관리자 권한으로 실행)
+3. **윈도우 부팅 시 자동 시작 등록**: `install_startup_task.bat` (서버 재부팅 시에도 백그라운드 자동 시작)
+4. **서버 구동**: `start_server_mojuk.bat` 더블 클릭
 
 ---
 

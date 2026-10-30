@@ -3,24 +3,136 @@ import path from 'path';
 import type { Database } from 'sql.js';
 import { User, Category, PublicLink, SystemTreeNode, UserBookmark, UserNote, UserTodo } from './types';
 
-const DB_DIR = path.join(process.cwd(), 'data');
-const DB_PATH = path.join(DB_DIR, 'portal.db3');
+function getDbDirAndPath(): { dbDir: string; dbPath: string } {
+  let dbDir = path.join(process.cwd(), 'data');
+  if (!fs.existsSync(dbDir) && fs.existsSync('D:\\SICho\\links\\data')) {
+    dbDir = 'D:\\SICho\\links\\data';
+  }
+  const dbPath = path.join(dbDir, 'portal.db3');
+  return { dbDir, dbPath };
+}
 
 let dbInstance: Database | null = null;
 
 export async function getDb(): Promise<Database> {
   if (dbInstance) return dbInstance;
 
-  if (!fs.existsSync(DB_DIR)) {
-    fs.mkdirSync(DB_DIR, { recursive: true });
+  const { dbDir, dbPath } = getDbDirAndPath();
+
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
   }
 
   const initSqlJs = require('sql.js');
   const SQL = await initSqlJs();
 
-  if (fs.existsSync(DB_PATH)) {
-    const filebuffer = fs.readFileSync(DB_PATH);
-    dbInstance = new SQL.Database(filebuffer);
+  if (fs.existsSync(dbPath)) {
+    const filebuffer = fs.readFileSync(dbPath);
+    const instance = new SQL.Database(filebuffer);
+    try {
+      const tableSqlRes = instance.exec("SELECT sql FROM sqlite_master WHERE type='table' AND name='user_notes'");
+      const tableSql = tableSqlRes.length > 0 ? (tableSqlRes[0].values[0][0] as string) : '';
+      let notesMigrated = false;
+
+      if (tableSql.includes('UNIQUE')) {
+        instance.run(`
+          CREATE TABLE user_notes_temp (
+            note_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            node_id TEXT,
+            node_title TEXT,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+        `);
+        instance.run(`
+          INSERT INTO user_notes_temp (note_id, user_id, node_id, node_title, content, created_at, updated_at)
+          SELECT 
+            note_id, 
+            user_id, 
+            node_id, 
+            node_title, 
+            content, 
+            COALESCE(created_at, updated_at, datetime('now')), 
+            COALESCE(updated_at, datetime('now'))
+          FROM user_notes;
+        `);
+        instance.run("DROP TABLE user_notes;");
+        instance.run("ALTER TABLE user_notes_temp RENAME TO user_notes;");
+        notesMigrated = true;
+      } else {
+        const colCheck = instance.exec("PRAGMA table_info(user_notes)");
+        const cols = colCheck.length > 0 ? colCheck[0].values.map((row: any) => row[1]) : [];
+        if (!cols.includes('created_at')) {
+          instance.run("ALTER TABLE user_notes ADD COLUMN created_at TEXT");
+          instance.run("UPDATE user_notes SET created_at = updated_at WHERE created_at IS NULL");
+          notesMigrated = true;
+        }
+        if (!cols.includes('node_id')) {
+          instance.run("ALTER TABLE user_notes ADD COLUMN node_id TEXT");
+          notesMigrated = true;
+        }
+        if (!cols.includes('node_title')) {
+          instance.run("ALTER TABLE user_notes ADD COLUMN node_title TEXT");
+          notesMigrated = true;
+        }
+      }
+
+      if (notesMigrated) {
+        saveDb(instance);
+      }
+    } catch (e) {
+      console.error('user_notes migration error:', e);
+    }
+
+    try {
+      const treeColCheck = instance.exec("PRAGMA table_info(system_tree)");
+      const treeCols = treeColCheck.length > 0 ? treeColCheck[0].values.map((row: any) => row[1]) : [];
+      let treeUpdated = false;
+      if (!treeCols.includes('user_id')) {
+        instance.run("ALTER TABLE system_tree ADD COLUMN user_id TEXT");
+        treeUpdated = true;
+      }
+      if (!treeCols.includes('auth_id')) {
+        instance.run("ALTER TABLE system_tree ADD COLUMN auth_id TEXT");
+        treeUpdated = true;
+      }
+      if (!treeCols.includes('auth_password')) {
+        instance.run("ALTER TABLE system_tree ADD COLUMN auth_password TEXT");
+        treeUpdated = true;
+      }
+
+      // Create user_system_auth table if not exists
+      instance.run(`
+        CREATE TABLE IF NOT EXISTS user_system_auth (
+          auth_key TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          node_id TEXT NOT NULL,
+          auth_id TEXT,
+          auth_password TEXT
+        )
+      `);
+
+      // Ensure legacy NULL user_id nodes are safely mapped to suego78 (admin) so each user has isolated trees
+      const suegoUserCheck = instance.exec("SELECT user_id FROM users WHERE login_id = 'suego78'");
+      if (suegoUserCheck.length > 0 && suegoUserCheck[0].values.length > 0) {
+        const suegoId = String(suegoUserCheck[0].values[0][0]);
+        const nullCheck = instance.exec("SELECT COUNT(*) FROM system_tree WHERE user_id IS NULL");
+        const nullCount = nullCheck.length > 0 && nullCheck[0].values.length > 0 ? (nullCheck[0].values[0][0] as number) : 0;
+        if (nullCount > 0) {
+          instance.run("UPDATE system_tree SET user_id = ? WHERE user_id IS NULL", [suegoId]);
+          treeUpdated = true;
+        }
+      }
+
+      if (treeUpdated) {
+        saveDb(instance);
+      }
+    } catch (e) {
+      console.error('system_tree migration error:', e);
+    }
+    dbInstance = instance;
   } else {
     const instance = new SQL.Database();
     initSchemaAndSeed(instance);
@@ -32,12 +144,13 @@ export async function getDb(): Promise<Database> {
 }
 
 export function saveDb(db: Database) {
-  if (!fs.existsSync(DB_DIR)) {
-    fs.mkdirSync(DB_DIR, { recursive: true });
+  const { dbDir, dbPath } = getDbDirAndPath();
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
   }
   const data = db.export();
   const buffer = Buffer.from(data);
-  fs.writeFileSync(DB_PATH, buffer);
+  fs.writeFileSync(dbPath, buffer);
 }
 
 function initSchemaAndSeed(db: Database) {
@@ -87,14 +200,20 @@ function initSchemaAndSeed(db: Database) {
       parent_id TEXT,
       title TEXT NOT NULL,
       url TEXT,
-      order_index INTEGER NOT NULL
+      order_index INTEGER NOT NULL,
+      auth_id TEXT,
+      auth_password TEXT
     );
   `);
   try {
     db.run("ALTER TABLE system_tree ADD COLUMN user_id TEXT");
-  } catch (e) {
-    // Column may already exist
-  }
+  } catch (e) {}
+  try {
+    db.run("ALTER TABLE system_tree ADD COLUMN auth_id TEXT");
+  } catch (e) {}
+  try {
+    db.run("ALTER TABLE system_tree ADD COLUMN auth_password TEXT");
+  } catch (e) {}
 
   // 5. User Bookmarks Table
   db.run(`
@@ -112,8 +231,11 @@ function initSchemaAndSeed(db: Database) {
   db.run(`
     CREATE TABLE IF NOT EXISTS user_notes (
       note_id TEXT PRIMARY KEY,
-      user_id TEXT UNIQUE NOT NULL,
+      user_id TEXT NOT NULL,
+      node_id TEXT,
+      node_title TEXT,
       content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
   `);
@@ -126,6 +248,17 @@ function initSchemaAndSeed(db: Database) {
       text TEXT NOT NULL,
       completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
+    );
+  `);
+
+  // 8. User System Auth (Private credentials per node)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS user_system_auth (
+      auth_key TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      auth_id TEXT,
+      auth_password TEXT
     );
   `);
 
@@ -181,7 +314,7 @@ function initSchemaAndSeed(db: Database) {
   db.run(`INSERT INTO user_bookmarks VALUES ('bm-2', 'u-admin-1', '관리자 보안 모니터링', 'https://security.dept.ac.kr', 1, '${now}')`);
 
   // User Notes
-  db.run(`INSERT INTO user_notes VALUES ('note-1', 'u-active-1', '📌 오늘 업무 메모:\n- 14:00 입시 면접위원 사전 브리핑 참석\n- 수기 평가표 제출 상태 확인 및 검수', '${now}')`);
+  db.run(`INSERT INTO user_notes VALUES ('note-1', 'u-active-1', '📌 오늘 업무 메모:\n- 14:00 입시 면접위원 사전 브리핑 참석\n- 수기 평가표 제출 상태 확인 및 검수', '${now}', '${now}')`);
 
   // User Todos
   db.run(`INSERT INTO user_todos VALUES ('todo-1', 'u-active-1', '입시 면접위원 오리엔테이션 자료 검토', 0, '${now}')`);

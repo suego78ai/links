@@ -37,6 +37,8 @@ export interface SystemTreeNode {
   title: string;
   url: string | null; // null if folder
   order_index: number;
+  auth_id?: string | null;
+  auth_password?: string | null;
   children?: SystemTreeNode[];
 }
 
@@ -52,7 +54,10 @@ export interface UserBookmark {
 export interface UserNote {
   note_id: string;
   user_id: string;
+  node_id?: string | null;
+  node_title?: string | null;
   content: string;
+  created_at: string;
   updated_at: string;
 }
 
@@ -62,4 +67,12 @@ export interface UserTodo {
   text: string;
   completed: boolean;
   created_at: string;
+}
+
+export interface UserSystemAuth {
+  auth_key: string;
+  user_id: string;
+  node_id: string;
+  auth_id: string | null;
+  auth_password: string | null;
 }

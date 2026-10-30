@@ -1,4 +1,4 @@
-import { Category, PublicLink, SystemTreeNode, User, UserBookmark, UserNote, UserTodo } from './types';
+import { Category, PublicLink, SystemTreeNode, User, UserBookmark, UserNote, UserTodo, UserSystemAuth } from './types';
 
 // Default Seed Data for local demo mode out-of-the-box
 const SEED_USERS: User[] = [
@@ -206,6 +206,7 @@ const SEED_USER_NOTES: UserNote[] = [
     note_id: 'note-1',
     user_id: 'u-active-1',
     content: '📌 오늘 업무 메모:\n- 14:00 입시 면접위원 사전 브리핑 참석\n- 수기 평가표 제출 상태 확인 및 검수',
+    created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   },
 ];
@@ -227,14 +228,52 @@ const SEED_USER_TODOS: UserTodo[] = [
   },
 ];
 
-// Local Storage & DB3 SQLite Sync Helper Functions
-function syncToDb3(action: string, payload: any) {
-  if (typeof window === 'undefined') return;
-  fetch('/api/portal', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, payload }),
-  }).catch((err) => console.error(`Failed DB3 sync [${action}]:`, err));
+// Local Storage & DB3 SQLite Sync Helper Functions with Multi-URL Fallback
+async function fetchPortalApi(endpoint: string, options?: RequestInit): Promise<any> {
+  if (typeof window === 'undefined') return null;
+
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const origin = window.location.origin;
+
+  // Candidate API endpoints depending on reverse proxy and basePath configuration
+  const candidateUrls = [
+    `/links${cleanEndpoint}`,
+    cleanEndpoint,
+    `${origin}/links${cleanEndpoint}`,
+    `${origin}${cleanEndpoint}`,
+  ];
+
+  for (const url of candidateUrls) {
+    try {
+      const res = await fetch(url, options);
+      if (res.ok) {
+        const json = await res.json();
+        return json;
+      }
+    } catch (e) {
+      // Try next candidate url
+    }
+  }
+  return null;
+}
+
+async function syncToDb3(action: string, payload: any): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const json = await fetchPortalApi('/api/portal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, payload }),
+    });
+
+    if (json && json.success) {
+      window.dispatchEvent(new CustomEvent('portal_data_synced', { detail: { action, payload } }));
+      return true;
+    }
+  } catch (err) {
+    console.error(`Failed DB3 sync [${action}]:`, err);
+  }
+  return false;
 }
 
 function getStored<T>(key: string, fallback: T): T {
@@ -257,25 +296,48 @@ function setStored<T>(key: string, value: T): void {
   }
 }
 
+// Ensure user-isolated tree migration flag
+if (typeof window !== 'undefined') {
+  try {
+    const hasIsolated = localStorage.getItem('dept_portal_user_tree_isolation_v2');
+    if (!hasIsolated) {
+      localStorage.removeItem('dept_portal_system_tree');
+      localStorage.setItem('dept_portal_user_tree_isolation_v2', 'true');
+    }
+  } catch (e) {
+    console.error('Failed to init user_tree isolation flag:', e);
+  }
+}
+
 export const StorageEngine = {
-  async syncFromDb3(): Promise<void> {
-    if (typeof window === 'undefined') return;
+  async syncFromDb3(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
     try {
-      const res = await fetch('/api/portal?action=get_all');
-      const json = await res.json();
-      if (json.success && json.data) {
-        const { users, categories, public_links, system_tree, user_bookmarks, user_notes, user_todos } = json.data;
-        if (users?.length) setStored('users', users);
-        if (categories?.length) setStored('categories', categories);
-        if (public_links?.length) setStored('public_links', public_links);
-        if (system_tree?.length) setStored('system_tree', system_tree);
-        if (user_bookmarks) setStored('user_bookmarks', user_bookmarks);
-        if (user_notes) setStored('user_notes', user_notes);
-        if (user_todos) setStored('user_todos', user_todos);
+      const json = await fetchPortalApi('/api/portal?action=get_all');
+      if (json && json.success && json.data) {
+        const { users, categories, public_links, system_tree, user_system_auth, user_bookmarks, user_notes, user_todos } = json.data;
+        if (users !== undefined && users !== null) setStored('users', users);
+        if (categories !== undefined && categories !== null) setStored('categories', categories);
+        if (public_links !== undefined && public_links !== null) setStored('public_links', public_links);
+        if (system_tree !== undefined && system_tree !== null) setStored('system_tree', system_tree);
+        if (user_system_auth !== undefined && user_system_auth !== null) setStored('user_system_auth', user_system_auth);
+        if (user_bookmarks !== undefined && user_bookmarks !== null) setStored('user_bookmarks', user_bookmarks);
+        if (user_notes !== undefined && user_notes !== null) {
+          const localNotes = getStored<UserNote[]>('user_notes', []);
+          const serverNoteIds = new Set((user_notes as UserNote[]).map((n) => n.note_id));
+          const unsyncedLocalNotes = localNotes.filter((n) => !serverNoteIds.has(n.note_id));
+          const mergedNotes = [...(user_notes as UserNote[]), ...unsyncedLocalNotes];
+          setStored('user_notes', mergedNotes);
+        }
+        if (user_todos !== undefined && user_todos !== null) setStored('user_todos', user_todos);
+
+        window.dispatchEvent(new CustomEvent('portal_data_synced', { detail: { action: 'get_all' } }));
+        return true;
       }
     } catch (e) {
       console.error('Failed to sync from DB3:', e);
     }
+    return false;
   },
 
   // Users Storage
@@ -298,7 +360,7 @@ export const StorageEngine = {
     return users.find((u) => u.email.toLowerCase() === email.toLowerCase());
   },
 
-  // Categories Storage
+  // Categories Storage (Public Common Portlet Categories)
   getCategories(): Category[] {
     const list = getStored<Category[]>('categories', SEED_CATEGORIES);
     return list.sort((a, b) => a.order_index - b.order_index);
@@ -328,7 +390,7 @@ export const StorageEngine = {
     this.saveCategories(categories);
   },
 
-  // Public Links Storage
+  // Public Links Storage (Public Common Main Portlets)
   getPublicLinks(): PublicLink[] {
     const list = getStored<PublicLink[]>('public_links', SEED_PUBLIC_LINKS);
     return list.sort((a, b) => a.order_index - b.order_index);
@@ -355,68 +417,177 @@ export const StorageEngine = {
     this.savePublicLinks(links);
   },
 
-  // System Tree Storage (Per User ID Isolated)
+  // System Tree Storage (사용자별 독립 개인 업무 시스템 트리 + 개인 로그인 자격증명)
   getSystemTree(userId?: string): SystemTreeNode[] {
-    const all = getStored<SystemTreeNode[]>('system_tree', []);
-    
-    // If no trees stored at all, seed default tree
-    if (all.length === 0) {
-      if (userId) {
-        const seededUserTree = this.cloneTreeWithUserId(SEED_SYSTEM_TREE, userId);
-        this.saveSystemTree(seededUserTree, userId);
-        return seededUserTree;
+    const rawTree = getStored<SystemTreeNode[]>('system_tree', []);
+
+    // Flatten rawTree to access all nodes
+    const flatNodes: SystemTreeNode[] = [];
+    const flatten = (nodes: SystemTreeNode[]) => {
+      for (const n of nodes) {
+        flatNodes.push(n);
+        if (n.children && n.children.length > 0) {
+          flatten(n.children);
+        }
       }
-      return SEED_SYSTEM_TREE;
-    }
+    };
+    flatten(rawTree);
 
     if (userId) {
-      const userNodes = all.filter((n) => n.user_id === userId);
-      if (userNodes.length > 0) {
-        return userNodes.sort((a, b) => a.order_index - b.order_index);
+      // Find all nodes assigned to this user
+      const userNodes = flatNodes.filter((n) => n.user_id === userId);
+      // New users start with EMPTY tree
+      if (userNodes.length === 0) {
+        return [];
       }
-      // First time for this user: initialize user tree from SEED_SYSTEM_TREE
-      const seededUserTree = this.cloneTreeWithUserId(SEED_SYSTEM_TREE, userId);
-      this.saveSystemTree(seededUserTree, userId);
-      return seededUserTree;
+
+      // Attach private auth credentials
+      const authList = getStored<UserSystemAuth[]>('user_system_auth', []);
+      const userAuthMap = new Map<string, UserSystemAuth>();
+      authList
+        .filter((a) => a.user_id === userId)
+        .forEach((a) => userAuthMap.set(a.node_id, a));
+
+      const buildUserTree = (parentId: string | null): SystemTreeNode[] => {
+        return userNodes
+          .filter((n) => (parentId === null ? !n.parent_id || n.parent_id === '' : n.parent_id === parentId))
+          .map((n) => {
+            const auth = userAuthMap.get(n.node_id);
+            const children = buildUserTree(n.node_id);
+            return {
+              ...n,
+              auth_id: auth ? auth.auth_id : (n.auth_id || null),
+              auth_password: auth ? auth.auth_password : (n.auth_password || null),
+              children: children.length > 0 ? children : undefined,
+            };
+          })
+          .sort((a, b) => a.order_index - b.order_index);
+      };
+
+      return buildUserTree(null);
     }
 
-    // Fallback: global nodes with no user_id or first seed
-    const globalNodes = all.filter((n) => !n.user_id);
-    return (globalNodes.length > 0 ? globalNodes : SEED_SYSTEM_TREE).sort((a, b) => a.order_index - b.order_index);
-  },
+    // Global tree (for admin without user_id)
+    const globalNodes = flatNodes.filter((n) => !n.user_id);
+    const buildGlobalTree = (parentId: string | null): SystemTreeNode[] => {
+      return globalNodes
+        .filter((n) => (parentId === null ? !n.parent_id || n.parent_id === '' : n.parent_id === parentId))
+        .map((n) => {
+          const children = buildGlobalTree(n.node_id);
+          return {
+            ...n,
+            children: children.length > 0 ? children : undefined,
+          };
+        })
+        .sort((a, b) => a.order_index - b.order_index);
+    };
 
-  cloneTreeWithUserId(nodes: SystemTreeNode[], userId: string): SystemTreeNode[] {
-    return nodes.map((node, idx) => ({
-      ...node,
-      node_id: `${node.node_id}-${userId}`,
-      user_id: userId,
-      order_index: idx + 1,
-      children: node.children ? this.cloneTreeWithUserId(node.children, userId) : undefined,
-    }));
+    return buildGlobalTree(null);
   },
 
   saveSystemTree(tree: SystemTreeNode[], userId?: string): void {
-    const all = getStored<SystemTreeNode[]>('system_tree', []);
-    
-    const applyUserIdRecursive = (nodes: SystemTreeNode[], targetUserId?: string): SystemTreeNode[] => {
-      return nodes.map((n) => ({
-        ...n,
-        user_id: targetUserId || n.user_id,
-        children: n.children ? applyUserIdRecursive(n.children, targetUserId) : undefined,
-      }));
+    const rawStored = getStored<SystemTreeNode[]>('system_tree', []);
+    const flatStored: SystemTreeNode[] = [];
+    const flatten = (nodes: SystemTreeNode[]) => {
+      for (const n of nodes) {
+        flatStored.push({ ...n, children: undefined });
+        if (n.children && n.children.length > 0) {
+          flatten(n.children);
+        }
+      }
     };
+    flatten(rawStored);
 
-    const formattedTree = userId ? applyUserIdRecursive(tree, userId) : tree;
-
-    let updatedAll: SystemTreeNode[];
     if (userId) {
-      updatedAll = [...all.filter((n) => n.user_id !== userId), ...formattedTree];
-    } else {
-      updatedAll = [...all.filter((n) => Boolean(n.user_id)), ...formattedTree];
-    }
+      // 1. Tag all nodes in tree with userId and re-index
+      const userFlatNodes: SystemTreeNode[] = [];
+      const tagAndFlatten = (nodes: SystemTreeNode[], pId: string | null = null) => {
+        nodes.forEach((n, idx) => {
+          const nodeWithUser: SystemTreeNode = {
+            ...n,
+            user_id: userId,
+            parent_id: pId,
+            order_index: idx + 1,
+          };
+          userFlatNodes.push(nodeWithUser);
+          if (n.children && n.children.length > 0) {
+            tagAndFlatten(n.children, n.node_id);
+          }
+        });
+      };
+      tagAndFlatten(tree, null);
 
-    setStored('system_tree', updatedAll);
-    syncToDb3('save_system_tree', updatedAll);
+      // 2. Update private auth credentials for this user
+      const authList = getStored<UserSystemAuth[]>('user_system_auth', []);
+      const newAuths: UserSystemAuth[] = [];
+      userFlatNodes.forEach((n) => {
+        if (n.auth_id || n.auth_password) {
+          newAuths.push({
+            auth_key: `${userId}_${n.node_id}`,
+            user_id: userId,
+            node_id: n.node_id,
+            auth_id: n.auth_id || null,
+            auth_password: n.auth_password || null,
+          });
+        }
+      });
+      const filteredAuthList = authList.filter((a) => a.user_id !== userId);
+      const updatedAuthList = [...filteredAuthList, ...newAuths];
+      setStored('user_system_auth', updatedAuthList);
+      syncToDb3('save_user_system_auth', { user_id: userId, auth_list: newAuths });
+
+      // 3. Keep other users' and global nodes, replace this user's nodes
+      const otherNodes = flatStored.filter((n) => n.user_id !== userId);
+      const combined = [...otherNodes, ...userFlatNodes];
+
+      // Build hierarchical tree to store
+      const buildHierarchy = (nodes: SystemTreeNode[], parentId: string | null): SystemTreeNode[] => {
+        return nodes
+          .filter((n) => (parentId === null ? !n.parent_id || n.parent_id === '' : n.parent_id === parentId))
+          .map((n) => {
+            const children = buildHierarchy(nodes, n.node_id);
+            return {
+              ...n,
+              children: children.length > 0 ? children : undefined,
+            };
+          })
+          .sort((a, b) => a.order_index - b.order_index);
+      };
+
+      const updatedTree = buildHierarchy(combined, null);
+      setStored('system_tree', updatedTree);
+      syncToDb3('save_system_tree', { user_id: userId, tree });
+    } else {
+      // Global nodes
+      const globalFlatNodes: SystemTreeNode[] = [];
+      const flattenGlobal = (nodes: SystemTreeNode[], pId: string | null = null) => {
+        nodes.forEach((n, idx) => {
+          globalFlatNodes.push({ ...n, user_id: undefined, parent_id: pId, order_index: idx + 1 });
+          if (n.children) flattenGlobal(n.children, n.node_id);
+        });
+      };
+      flattenGlobal(tree);
+
+      const userNodes = flatStored.filter((n) => Boolean(n.user_id));
+      const combined = [...userNodes, ...globalFlatNodes];
+
+      const buildHierarchy = (nodes: SystemTreeNode[], parentId: string | null): SystemTreeNode[] => {
+        return nodes
+          .filter((n) => (parentId === null ? !n.parent_id || n.parent_id === '' : n.parent_id === parentId))
+          .map((n) => {
+            const children = buildHierarchy(nodes, n.node_id);
+            return {
+              ...n,
+              children: children.length > 0 ? children : undefined,
+            };
+          })
+          .sort((a, b) => a.order_index - b.order_index);
+      };
+
+      const updatedTree = buildHierarchy(combined, null);
+      setStored('system_tree', updatedTree);
+      syncToDb3('save_system_tree', tree);
+    }
   },
 
   reorderSystemTree(nodeId: string, direction: 'UP' | 'DOWN', userId?: string): void {
@@ -518,13 +689,25 @@ export const StorageEngine = {
     return all.filter((bm) => bm.user_id === userId);
   },
 
-  saveUserBookmarks(bookmarks: UserBookmark[]): void {
-    setStored('user_bookmarks', bookmarks);
-    syncToDb3('save_user_bookmarks', bookmarks);
+  saveUserBookmarks(bookmarks: UserBookmark[], userId?: string): void {
+    const all = getStored<UserBookmark[]>('user_bookmarks', SEED_USER_BOOKMARKS);
+    const targetUserId = userId || (bookmarks.length > 0 ? bookmarks[0].user_id : undefined);
+
+    if (targetUserId) {
+      const updatedAll = [
+        ...all.filter((b) => b.user_id !== targetUserId),
+        ...bookmarks.filter((b) => b.user_id === targetUserId),
+      ];
+      setStored('user_bookmarks', updatedAll);
+      syncToDb3('save_user_bookmarks', { user_id: targetUserId, bookmarks: bookmarks.filter((b) => b.user_id === targetUserId) });
+    } else {
+      setStored('user_bookmarks', bookmarks);
+      syncToDb3('save_user_bookmarks', bookmarks);
+    }
   },
 
   addBookmark(userId: string, title: string, url: string, is_pinned = false): UserBookmark {
-    const all = getStored<UserBookmark[]>('user_bookmarks', SEED_USER_BOOKMARKS);
+    const userBookmarks = this.getUserBookmarks(userId);
     const newBookmark: UserBookmark = {
       bookmark_id: `bm-${Date.now()}`,
       user_id: userId,
@@ -533,51 +716,140 @@ export const StorageEngine = {
       is_pinned,
       created_at: new Date().toISOString(),
     };
-    all.unshift(newBookmark);
-    this.saveUserBookmarks(all);
+    const updated = [newBookmark, ...userBookmarks];
+    this.saveUserBookmarks(updated, userId);
     return newBookmark;
   },
 
-  toggleBookmarkPin(bookmarkId: string): void {
+  toggleBookmarkPin(bookmarkId: string, userId?: string): void {
     const all = getStored<UserBookmark[]>('user_bookmarks', SEED_USER_BOOKMARKS);
-    const updated = all.map((bm) => (bm.bookmark_id === bookmarkId ? { ...bm, is_pinned: !bm.is_pinned } : bm));
-    this.saveUserBookmarks(updated);
+    const target = all.find((b) => b.bookmark_id === bookmarkId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userBookmarks = this.getUserBookmarks(targetUserId);
+    const updated = userBookmarks.map((bm) => (bm.bookmark_id === bookmarkId ? { ...bm, is_pinned: !bm.is_pinned } : bm));
+    this.saveUserBookmarks(updated, targetUserId);
   },
 
-  updateBookmark(bookmarkId: string, title: string, url: string): void {
+  updateBookmark(bookmarkId: string, title: string, url: string, userId?: string): void {
     const all = getStored<UserBookmark[]>('user_bookmarks', SEED_USER_BOOKMARKS);
-    const updated = all.map((bm) => (bm.bookmark_id === bookmarkId ? { ...bm, title, url } : bm));
-    this.saveUserBookmarks(updated);
+    const target = all.find((b) => b.bookmark_id === bookmarkId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userBookmarks = this.getUserBookmarks(targetUserId);
+    const updated = userBookmarks.map((bm) => (bm.bookmark_id === bookmarkId ? { ...bm, title, url } : bm));
+    this.saveUserBookmarks(updated, targetUserId);
   },
 
-  deleteBookmark(bookmarkId: string): void {
+  deleteBookmark(bookmarkId: string, userId?: string): void {
     const all = getStored<UserBookmark[]>('user_bookmarks', SEED_USER_BOOKMARKS);
-    const filtered = all.filter((bm) => bm.bookmark_id !== bookmarkId);
-    this.saveUserBookmarks(filtered);
+    const target = all.find((b) => b.bookmark_id === bookmarkId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userBookmarks = this.getUserBookmarks(targetUserId);
+    const filtered = userBookmarks.filter((bm) => bm.bookmark_id !== bookmarkId);
+    this.saveUserBookmarks(filtered, targetUserId);
   },
 
   // User Notes Storage
-  getUserNote(userId: string): string {
+  getUserNotes(userId: string): UserNote[] {
     const all = getStored<UserNote[]>('user_notes', SEED_USER_NOTES);
-    const note = all.find((n) => n.user_id === userId);
-    return note ? note.content : '';
+    return all
+      .filter((n) => n.user_id === userId)
+      .map((n) => ({
+        ...n,
+        created_at: n.created_at || n.updated_at || new Date().toISOString(),
+      }))
+      .sort((a, b) => new Date(b.created_at || b.updated_at).getTime() - new Date(a.created_at || a.updated_at).getTime());
   },
 
-  saveUserNote(userId: string, content: string): void {
+  getUserNote(userId: string): string {
+    const notes = this.getUserNotes(userId);
+    return notes.length > 0 && typeof notes[0].content === 'string' ? notes[0].content : '';
+  },
+
+  addUserNote(
+    userId: string,
+    content: string,
+    nodeId?: string | null,
+    nodeTitle?: string | null
+  ): UserNote {
+    const userNotes = this.getUserNotes(userId);
+    const now = new Date().toISOString();
+    const newNote: UserNote = {
+      note_id: `note-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      user_id: userId,
+      node_id: nodeId || null,
+      node_title: nodeTitle || null,
+      content: content.trim(),
+      created_at: now,
+      updated_at: now,
+    };
+    const updated = [newNote, ...userNotes];
+    this.saveUserNotes(updated, userId);
+    return newNote;
+  },
+
+  updateUserNote(
+    noteId: string,
+    content: string,
+    userId?: string,
+    nodeId?: string | null,
+    nodeTitle?: string | null
+  ): void {
     const all = getStored<UserNote[]>('user_notes', SEED_USER_NOTES);
-    const index = all.findIndex((n) => n.user_id === userId);
-    if (index >= 0) {
-      all[index] = { ...all[index], content, updated_at: new Date().toISOString() };
+    const target = all.find((n) => n.note_id === noteId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userNotes = this.getUserNotes(targetUserId);
+    const updated = userNotes.map((n) =>
+      n.note_id === noteId
+        ? {
+            ...n,
+            content: content.trim(),
+            node_id: nodeId !== undefined ? nodeId : n.node_id,
+            node_title: nodeTitle !== undefined ? nodeTitle : n.node_title,
+            updated_at: new Date().toISOString(),
+          }
+        : n
+    );
+    this.saveUserNotes(updated, targetUserId);
+  },
+
+  deleteUserNote(noteId: string, userId?: string): void {
+    const all = getStored<UserNote[]>('user_notes', SEED_USER_NOTES);
+    const target = all.find((n) => n.note_id === noteId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userNotes = this.getUserNotes(targetUserId);
+    const updated = userNotes.filter((n) => n.note_id !== noteId);
+    this.saveUserNotes(updated, targetUserId);
+  },
+
+  saveUserNotes(notes: UserNote[], userId?: string): void {
+    const all = getStored<UserNote[]>('user_notes', SEED_USER_NOTES);
+    const targetUserId = userId || (notes.length > 0 ? notes[0].user_id : undefined);
+
+    if (targetUserId) {
+      const updatedAll = [
+        ...all.filter((n) => n.user_id !== targetUserId),
+        ...notes.filter((n) => n.user_id === targetUserId),
+      ];
+      setStored('user_notes', updatedAll);
+      syncToDb3('save_user_notes', { user_id: targetUserId, notes: notes.filter((n) => n.user_id === targetUserId) });
     } else {
-      all.push({
-        note_id: `note-${Date.now()}`,
-        user_id: userId,
-        content,
-        updated_at: new Date().toISOString(),
-      });
+      setStored('user_notes', notes);
+      syncToDb3('save_user_notes', notes);
     }
-    setStored('user_notes', all);
-    syncToDb3('save_user_notes', all);
+  },
+
+  saveUserNote(userId: string, content: string, nodeId?: string | null, nodeTitle?: string | null): void {
+    this.addUserNote(userId, content, nodeId, nodeTitle);
   },
 
   // User To-Do Checklist Storage
@@ -586,13 +858,25 @@ export const StorageEngine = {
     return all.filter((t) => t.user_id === userId);
   },
 
-  saveUserTodos(todos: UserTodo[]): void {
-    setStored('user_todos', todos);
-    syncToDb3('save_user_todos', todos);
+  saveUserTodos(todos: UserTodo[], userId?: string): void {
+    const all = getStored<UserTodo[]>('user_todos', SEED_USER_TODOS);
+    const targetUserId = userId || (todos.length > 0 ? todos[0].user_id : undefined);
+
+    if (targetUserId) {
+      const updatedAll = [
+        ...all.filter((t) => t.user_id !== targetUserId),
+        ...todos.filter((t) => t.user_id === targetUserId),
+      ];
+      setStored('user_todos', updatedAll);
+      syncToDb3('save_user_todos', { user_id: targetUserId, todos: todos.filter((t) => t.user_id === targetUserId) });
+    } else {
+      setStored('user_todos', todos);
+      syncToDb3('save_user_todos', todos);
+    }
   },
 
   addTodo(userId: string, text: string): UserTodo {
-    const all = getStored<UserTodo[]>('user_todos', SEED_USER_TODOS);
+    const userTodos = this.getUserTodos(userId);
     const newTodo: UserTodo = {
       todo_id: `todo-${Date.now()}`,
       user_id: userId,
@@ -600,26 +884,41 @@ export const StorageEngine = {
       completed: false,
       created_at: new Date().toISOString(),
     };
-    all.unshift(newTodo);
-    this.saveUserTodos(all);
+    const updated = [newTodo, ...userTodos];
+    this.saveUserTodos(updated, userId);
     return newTodo;
   },
 
-  toggleTodo(todoId: string): void {
+  toggleTodo(todoId: string, userId?: string): void {
     const all = getStored<UserTodo[]>('user_todos', SEED_USER_TODOS);
-    const updated = all.map((t) => (t.todo_id === todoId ? { ...t, completed: !t.completed } : t));
-    this.saveUserTodos(updated);
+    const target = all.find((t) => t.todo_id === todoId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userTodos = this.getUserTodos(targetUserId);
+    const updated = userTodos.map((t) => (t.todo_id === todoId ? { ...t, completed: !t.completed } : t));
+    this.saveUserTodos(updated, targetUserId);
   },
 
-  updateTodo(todoId: string, text: string): void {
+  updateTodo(todoId: string, text: string, userId?: string): void {
     const all = getStored<UserTodo[]>('user_todos', SEED_USER_TODOS);
-    const updated = all.map((t) => (t.todo_id === todoId ? { ...t, text } : t));
-    this.saveUserTodos(updated);
+    const target = all.find((t) => t.todo_id === todoId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userTodos = this.getUserTodos(targetUserId);
+    const updated = userTodos.map((t) => (t.todo_id === todoId ? { ...t, text } : t));
+    this.saveUserTodos(updated, targetUserId);
   },
 
-  deleteTodo(todoId: string): void {
+  deleteTodo(todoId: string, userId?: string): void {
     const all = getStored<UserTodo[]>('user_todos', SEED_USER_TODOS);
-    const filtered = all.filter((t) => t.todo_id !== todoId);
-    this.saveUserTodos(filtered);
+    const target = all.find((t) => t.todo_id === todoId);
+    const targetUserId = userId || target?.user_id;
+    if (!targetUserId) return;
+
+    const userTodos = this.getUserTodos(targetUserId);
+    const filtered = userTodos.filter((t) => t.todo_id !== todoId);
+    this.saveUserTodos(filtered, targetUserId);
   },
 };

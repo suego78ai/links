@@ -21,21 +21,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    // Sync fresh data from SQLite3 DB3 file database
-    StorageEngine.syncFromDb3();
-
-    // Restore session from localStorage if available
+  const refreshSession = () => {
     const savedUser = localStorage.getItem('dept_portal_session');
     if (savedUser) {
       try {
-        const parsed = JSON.parse(savedUser);
-        setCurrentUser(parsed);
+        const parsed: User = JSON.parse(savedUser);
+        const latest = StorageEngine.findUserByLoginId(parsed.login_id);
+        if (latest) {
+          setCurrentUser(latest);
+          localStorage.setItem('dept_portal_session', JSON.stringify(latest));
+        } else {
+          setCurrentUser(parsed);
+        }
       } catch (e) {
         console.error('Failed to parse saved session', e);
       }
     }
+  };
+
+  useEffect(() => {
+    refreshSession();
     setIsLoading(false);
+
+    // Sync fresh data from SQLite3 DB3 file database
+    StorageEngine.syncFromDb3().then(() => {
+      refreshSession();
+    });
+
+    const handleDataSynced = () => {
+      refreshSession();
+    };
+
+    window.addEventListener('portal_data_synced', handleDataSynced);
+    return () => {
+      window.removeEventListener('portal_data_synced', handleDataSynced);
+    };
   }, []);
 
   const refreshUsers = (): User[] => {

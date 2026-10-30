@@ -25,3 +25,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python & local build artifacts
+.venv/
+__pycache__/
+*.pyc
+*.zip
+data/backups/
+*.bak*
+

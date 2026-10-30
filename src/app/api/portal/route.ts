@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
       }
       linkStmt.free();
 
-      // 4. System Tree
+      // 4. System Tree (All nodes preserving user_id)
       const treeStmt = db.prepare('SELECT * FROM system_tree ORDER BY order_index ASC');
       const rawTree: any[] = [];
       while (treeStmt.step()) {
@@ -79,6 +79,8 @@ export async function GET(req: NextRequest) {
               title: n.title as string,
               url: n.url ? (n.url as string) : null,
               order_index: n.order_index as number,
+              auth_id: n.auth_id ? (n.auth_id as string) : null,
+              auth_password: n.auth_password ? (n.auth_password as string) : null,
               children: children.length > 0 ? children : undefined,
             };
           })
@@ -86,6 +88,18 @@ export async function GET(req: NextRequest) {
       };
 
       const system_tree: SystemTreeNode[] = buildTreeRecursive(null);
+
+      // 4-1. User System Auth (Private credentials per node)
+      let user_system_auth: any[] = [];
+      try {
+        const authStmt = db.prepare('SELECT * FROM user_system_auth');
+        while (authStmt.step()) {
+          user_system_auth.push(authStmt.getAsObject());
+        }
+        authStmt.free();
+      } catch (e) {
+        user_system_auth = [];
+      }
 
       // 5. User Bookmarks
       const bmStmt = db.prepare('SELECT * FROM user_bookmarks ORDER BY created_at DESC');
@@ -104,15 +118,20 @@ export async function GET(req: NextRequest) {
       bmStmt.free();
 
       // 6. User Notes
-      const noteStmt = db.prepare('SELECT * FROM user_notes');
+      const noteStmt = db.prepare('SELECT * FROM user_notes ORDER BY created_at DESC');
       const user_notes: UserNote[] = [];
       while (noteStmt.step()) {
         const row = noteStmt.getAsObject();
+        const updatedAt = (row.updated_at as string) || new Date().toISOString();
+        const createdAt = (row.created_at as string) || updatedAt;
         user_notes.push({
           note_id: row.note_id as string,
           user_id: row.user_id as string,
+          node_id: (row.node_id as string) || null,
+          node_title: (row.node_title as string) || null,
           content: row.content as string,
-          updated_at: row.updated_at as string,
+          created_at: createdAt,
+          updated_at: updatedAt,
         });
       }
       noteStmt.free();
@@ -139,6 +158,7 @@ export async function GET(req: NextRequest) {
           categories,
           public_links,
           system_tree,
+          user_system_auth,
           user_bookmarks,
           user_notes,
           user_todos,
@@ -201,14 +221,33 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'save_system_tree') {
-      db.run('DELETE FROM system_tree');
-      const tree: SystemTreeNode[] = Array.isArray(payload) ? payload : (payload?.tree || []);
+      const isObjectPayload = !Array.isArray(payload) && payload?.user_id;
+      const targetUserId = isObjectPayload ? payload.user_id : null;
+      const rawList = isObjectPayload ? (payload.tree || []) : (Array.isArray(payload) ? payload : (payload?.tree || []));
+
+      if (targetUserId) {
+        // Delete only this user's tree nodes
+        db.run('DELETE FROM system_tree WHERE user_id = ?', [targetUserId]);
+      } else {
+        // Global / null user_id nodes
+        db.run('DELETE FROM system_tree WHERE user_id IS NULL');
+      }
 
       const saveNodeRecursive = (nodes: SystemTreeNode[], pId: string | null = null) => {
         for (const n of nodes) {
+          const nodeUserId = targetUserId || n.user_id || null;
           db.run(
-            'INSERT INTO system_tree (node_id, user_id, parent_id, title, url, order_index) VALUES (?, ?, ?, ?, ?, ?)',
-            [n.node_id, n.user_id || null, pId, n.title, n.url || null, n.order_index]
+            'INSERT OR REPLACE INTO system_tree (node_id, user_id, parent_id, title, url, order_index, auth_id, auth_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+              n.node_id,
+              nodeUserId,
+              pId,
+              n.title,
+              n.url || null,
+              n.order_index,
+              n.auth_id || null,
+              n.auth_password || null,
+            ]
           );
           if (n.children && n.children.length > 0) {
             saveNodeRecursive(n.children, n.node_id);
@@ -216,50 +255,125 @@ export async function POST(req: NextRequest) {
         }
       };
 
-      saveNodeRecursive(tree, null);
+      saveNodeRecursive(rawList, null);
       saveDb(db);
       return NextResponse.json({ success: true });
     }
 
+    if (action === 'save_user_system_auth') {
+      const targetUserId = payload.user_id;
+      const authList = payload.auth_list || [];
+      if (targetUserId) {
+        db.run('DELETE FROM user_system_auth WHERE user_id = ?', [targetUserId]);
+        for (const item of authList) {
+          if (item.auth_id || item.auth_password) {
+            const authKey = `${targetUserId}_${item.node_id}`;
+            db.run(
+              'INSERT OR REPLACE INTO user_system_auth (auth_key, user_id, node_id, auth_id, auth_password) VALUES (?, ?, ?, ?, ?)',
+              [authKey, targetUserId, item.node_id, item.auth_id || null, item.auth_password || null]
+            );
+          }
+        }
+        saveDb(db);
+      }
+      return NextResponse.json({ success: true });
+    }
+
     if (action === 'save_user_bookmarks') {
-      db.run('DELETE FROM user_bookmarks');
-      const bookmarks: UserBookmark[] = payload;
-      for (const bm of bookmarks) {
-        db.run(
-          'INSERT INTO user_bookmarks (bookmark_id, user_id, title, url, is_pinned, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-          [bm.bookmark_id, bm.user_id, bm.title, bm.url, bm.is_pinned ? 1 : 0, bm.created_at]
-        );
+      const isObjectPayload = !Array.isArray(payload) && payload?.user_id;
+      const targetUserId = isObjectPayload ? payload.user_id : null;
+      const bookmarks: UserBookmark[] = isObjectPayload ? (payload.bookmarks || []) : payload;
+
+      if (targetUserId) {
+        db.run('DELETE FROM user_bookmarks WHERE user_id = ?', [targetUserId]);
+        for (const bm of bookmarks) {
+          db.run(
+            'INSERT INTO user_bookmarks (bookmark_id, user_id, title, url, is_pinned, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [bm.bookmark_id, targetUserId, bm.title, bm.url, bm.is_pinned ? 1 : 0, bm.created_at]
+          );
+        }
+      } else {
+        db.run('DELETE FROM user_bookmarks');
+        for (const bm of bookmarks) {
+          db.run(
+            'INSERT INTO user_bookmarks (bookmark_id, user_id, title, url, is_pinned, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [bm.bookmark_id, bm.user_id, bm.title, bm.url, bm.is_pinned ? 1 : 0, bm.created_at]
+          );
+        }
       }
       saveDb(db);
       return NextResponse.json({ success: true });
     }
 
     if (action === 'save_user_notes') {
-      db.run('DELETE FROM user_notes');
-      const notes: UserNote[] = payload;
-      for (const n of notes) {
-        db.run('INSERT INTO user_notes (note_id, user_id, content, updated_at) VALUES (?, ?, ?, ?)', [
-          n.note_id,
-          n.user_id,
-          n.content,
-          n.updated_at,
-        ]);
+      const isObjectPayload = !Array.isArray(payload) && payload?.user_id;
+      const targetUserId = isObjectPayload ? payload.user_id : null;
+      const notes: UserNote[] = isObjectPayload ? (payload.notes || []) : payload;
+
+      if (targetUserId) {
+        db.run('DELETE FROM user_notes WHERE user_id = ?', [targetUserId]);
+        for (const n of notes) {
+          const now = new Date().toISOString();
+          const createdAt = n.created_at || n.updated_at || now;
+          const updatedAt = n.updated_at || now;
+          db.run('INSERT INTO user_notes (note_id, user_id, node_id, node_title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+            n.note_id,
+            targetUserId,
+            n.node_id || null,
+            n.node_title || null,
+            n.content,
+            createdAt,
+            updatedAt,
+          ]);
+        }
+      } else {
+        db.run('DELETE FROM user_notes');
+        for (const n of notes) {
+          const now = new Date().toISOString();
+          const createdAt = n.created_at || n.updated_at || now;
+          const updatedAt = n.updated_at || now;
+          db.run('INSERT INTO user_notes (note_id, user_id, node_id, node_title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+            n.note_id,
+            n.user_id,
+            n.node_id || null,
+            n.node_title || null,
+            n.content,
+            createdAt,
+            updatedAt,
+          ]);
+        }
       }
       saveDb(db);
       return NextResponse.json({ success: true });
     }
 
     if (action === 'save_user_todos') {
-      db.run('DELETE FROM user_todos');
-      const todos: UserTodo[] = payload;
-      for (const t of todos) {
-        db.run('INSERT INTO user_todos (todo_id, user_id, text, completed, created_at) VALUES (?, ?, ?, ?, ?)', [
-          t.todo_id,
-          t.user_id,
-          t.text,
-          t.completed ? 1 : 0,
-          t.created_at,
-        ]);
+      const isObjectPayload = !Array.isArray(payload) && payload?.user_id;
+      const targetUserId = isObjectPayload ? payload.user_id : null;
+      const todos: UserTodo[] = isObjectPayload ? (payload.todos || []) : payload;
+
+      if (targetUserId) {
+        db.run('DELETE FROM user_todos WHERE user_id = ?', [targetUserId]);
+        for (const t of todos) {
+          db.run('INSERT INTO user_todos (todo_id, user_id, text, completed, created_at) VALUES (?, ?, ?, ?, ?)', [
+            t.todo_id,
+            targetUserId,
+            t.text,
+            t.completed ? 1 : 0,
+            t.created_at,
+          ]);
+        }
+      } else {
+        db.run('DELETE FROM user_todos');
+        for (const t of todos) {
+          db.run('INSERT INTO user_todos (todo_id, user_id, text, completed, created_at) VALUES (?, ?, ?, ?, ?)', [
+            t.todo_id,
+            t.user_id,
+            t.text,
+            t.completed ? 1 : 0,
+            t.created_at,
+          ]);
+        }
       }
       saveDb(db);
       return NextResponse.json({ success: true });

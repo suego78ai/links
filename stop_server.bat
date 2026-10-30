@@ -1,3 +1,6 @@
 @echo off
-powershell -ExecutionPolicy Bypass -NoProfile -Command "$pids = Get-NetTCPConnection -LocalPort 2114 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if ($pids) { foreach ($p in $pids) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue } }"
+chcp 65001 >nul
+cd /d "%~dp0"
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0stop_server.ps1"
 exit
