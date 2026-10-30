@@ -1,4 +1,4 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 # 서버 기본 경로 및 도메인 접속 정보 설정
 $targetDir = "D:\SICho\links"
@@ -6,7 +6,7 @@ $scriptDir = if (Test-Path -LiteralPath $targetDir) { $targetDir } else { $PSScr
 Set-Location -LiteralPath $scriptDir
 
 $domainName      = "links.mojuk.kr"
-$serverIp        = "211.105.65.17"
+$serverIp        = "211.105.65.13"
 $port            = 2114
 $domainHttpsUrl  = "https://links.mojuk.kr"
 $domainDirectUrl = "http://$($domainName):$($port)"

@@ -1,7 +1,7 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $port = 2114
-$serverIp = "211.105.65.17"
+$serverIp = "211.105.65.13"
 $localUrl = "http://localhost:$port/links"
 $ipUrl = "http://${serverIp}:$port/links"
 $domainUrl = "https://links.mojuk.kr"

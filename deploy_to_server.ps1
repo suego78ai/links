@@ -1,6 +1,6 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$serverIp = "211.105.65.17"
+$serverIp = "211.105.65.13"
 $remotePath = "\\$serverIp\d$\SICho\links"
 $localDir = $PSScriptRoot
 

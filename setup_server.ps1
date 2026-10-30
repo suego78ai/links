@@ -1,10 +1,10 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $serverDir = if (Test-Path -LiteralPath "D:\SICho\links") { "D:\SICho\links" } else { $PSScriptRoot }
 Set-Location -LiteralPath $serverDir
 
 Write-Host "=========================================================" -ForegroundColor Cyan
-Write-Host " [서버 초기화 및 배포 설정] 211.105.65.17 (D:\SICho\links)" -ForegroundColor Cyan
+Write-Host " [서버 초기화 및 배포 설정] 211.105.65.13 (D:\SICho\links)" -ForegroundColor Cyan
 Write-Host " - 작업 경로: $serverDir" -ForegroundColor Gray
 Write-Host " - 도메인   : https://links.mojuk.kr" -ForegroundColor Green
 Write-Host " - 포트     : 2114" -ForegroundColor Yellow
@@ -72,7 +72,7 @@ Write-Host ""
 Write-Host "[4/4] 서버 구동 준비 완료!" -ForegroundColor Green
 Write-Host "=========================================================" -ForegroundColor Green
 Write-Host " - 대표 도메인 주소: https://links.mojuk.kr" -ForegroundColor Green
-Write-Host " - 서버 직접 접속  : http://211.105.65.17:2114" -ForegroundColor Cyan
+Write-Host " - 서버 직접 접속  : http://211.105.65.13:2114" -ForegroundColor Cyan
 Write-Host " - 로컬 테스트 주소: http://localhost:2114" -ForegroundColor Gray
 Write-Host "=========================================================" -ForegroundColor Green
 Write-Host ""
